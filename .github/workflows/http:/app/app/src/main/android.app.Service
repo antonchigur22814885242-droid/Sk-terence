@@ -1,0 +1,87 @@
+package com.sk.terence
+
+import android.app.Service
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.IBinder
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+
+class FloatingService : Service() {
+    private lateinit var wm: WindowManager
+    private lateinit var circle: View
+    private var menu: View? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 100
+            y = 300
+        }
+
+        circle = LayoutInflater.from(this).inflate(R.layout.circle_button, null)
+        circle.setOnTouchListener(DragListener(lp))
+        circle.setOnClickListener {
+            if (menu == null) showMenu(lp) else hideMenu()
+        }
+        wm.addView(circle, lp)
+    }
+
+    private fun showMenu(lp: WindowManager.LayoutParams) {
+        menu = LayoutInflater.from(this).inflate(R.layout.overlay_menu, null)
+        menu?.scaleX = 0.85f
+        menu?.scaleY = 0.85f
+        menu?.alpha = 0f
+        wm.addView(menu, lp)
+        menu?.animate()?.scaleX(1f)?.scaleY(1f)?.alpha(1f)?.setDuration(180)?.start()
+    }
+
+    private fun hideMenu() {
+        menu?.animate()?.alpha(0f)?.scaleX(0.85f)?.scaleY(0.85f)?.setDuration(140)?.start()
+        menu?.postDelayed({
+            menu?.let { wm.removeView(it) }
+            menu = null
+        }, 140)
+    }
+
+    private inner class DragListener(private val lp: WindowManager.LayoutParams) : View.OnTouchListener {
+        private var dx = 0f
+        private var dy = 0f
+        private var moved = false
+
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dx = e.rawX - lp.x
+                    dy = e.rawY - lp.y
+                    moved = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    lp.x = (e.rawX - dx).toInt()
+                    lp.y = (e.rawY - dy).toInt()
+                    wm.updateViewLayout(circle, lp)
+                    moved = true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) v.performClick()
+                }
+            }
+            return true
+        }
+    }
+}
